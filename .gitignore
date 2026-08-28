@@ -1,0 +1,29 @@
+# Ambiente virtual
+.venv/
+venv/
+env/
+
+# Cache Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Dados e checkpoints (nao versionar pesos nem dataset)
+dataset/*
+!dataset/.gitkeep
+checkpoints/*
+!checkpoints/.gitkeep
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# SO
+.DS_Store
+Thumbs.db
+
+# Instrucoes locais do Claude
+CLAUDE.md
