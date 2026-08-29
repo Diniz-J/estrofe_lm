@@ -170,6 +170,18 @@ def main():
                 torch.save(checkpoint, ckpt_path)
                 print(f"  -> novo melhor checkpoint salvo em {ckpt_path}")
 
+        # snapshot weights-only nos pontos didaticos (pra comparar evolucao depois)
+        if it in train_cfg.snapshot_iters:
+            snapshot = {
+                "model_state": model.state_dict(),
+                "model_config": model_cfg,
+                "iter": it,
+                "val_loss": losses["val"] if it % train_cfg.eval_interval == 0 else None,
+            }
+            snap_path = os.path.join(train_cfg.out_dir, f"ckpt_{it}.pt")
+            torch.save(snapshot, snap_path)
+            print(f"  -> snapshot salvo em {snap_path}")
+
         # --- o ciclo central: forward -> loss -> backward -> step ---
         x, y = get_batch("train", data_dir, model_cfg.block_size, train_cfg.batch_size, device)
 

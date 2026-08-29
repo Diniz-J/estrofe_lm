@@ -92,3 +92,10 @@ class TrainConfig:
     # --- Onde salvar/ler checkpoints ---
     out_dir: str = "checkpoints"
     dataset_path: str = "dataset/lyrics.txt"
+
+    # --- Snapshots weights-only pra comparar evolucao do modelo ---
+    # Alem do ckpt.pt (melhor val loss + optimizer state pra resume),
+    # o treino salva snapshots leves (so pesos) em pontos didaticos.
+    # Cada snapshot pesa ~72 MB (vs 216 MB do full ckpt) e permite rodar
+    # generate.py com --ckpt pra ver como o modelo estava em cada estagio.
+    snapshot_iters: tuple = (500, 3000, 8000, 12000, 17000, 20000)
