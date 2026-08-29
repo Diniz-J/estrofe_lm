@@ -47,6 +47,8 @@ def main():
                          help="considera so os K tokens mais provaveis a cada passo")
     parser.add_argument("--n_samples", type=int, default=3,
                          help="quantas variacoes gerar com o mesmo prompt")
+    parser.add_argument("--ckpt", type=str, default=None,
+                         help="path para checkpoint especifico. Se omitido, usa checkpoints/ckpt.pt (melhor modelo).")
     args = parser.parse_args()
 
     device = train_cfg.device if torch.cuda.is_available() else "cpu"
@@ -58,7 +60,7 @@ def main():
     encoding_name = meta.get("tiktoken_encoding", train_cfg.tiktoken_encoding)
     enc = tiktoken.get_encoding(encoding_name)
 
-    ckpt_path = os.path.join(train_cfg.out_dir, "ckpt.pt")
+    ckpt_path = args.ckpt if args.ckpt else os.path.join(train_cfg.out_dir, "ckpt.pt")
     model = load_model(ckpt_path, device)
 
     start_ids = enc.encode_ordinary(args.prompt)
