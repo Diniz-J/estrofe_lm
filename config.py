@@ -71,9 +71,10 @@ class TrainConfig:
     log_interval: int = 100
 
     # --- Tamanho do batch ---
-    # Ajuste pela memória de GPU disponível. T4 (15GB) aguenta bem
-    # batch_size=64 com essa arquitetura.
-    batch_size: int = 64
+    # Reduzido de 64 pra 32 apos OOM em T4 free (15 GB). O gargalo e a
+    # matriz de logits do cross_entropy: (batch * block_size * vocab) =
+    # (32 * 256 * 100k) ~= 800M floats. Com 64 estourava 6+ GB so nisso.
+    batch_size: int = 32
 
     # --- Warmup nos primeiros passos ---
     warmup_iters: int = 200
