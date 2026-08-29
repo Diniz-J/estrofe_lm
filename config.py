@@ -38,9 +38,10 @@ class ModelConfig:
 
     # --- Tamanho da janela de contexto (context window) ---
     # Com BPE, cada token cobre ~3-5 caracteres médios em português.
-    # 256 tokens ≈ ~1000 caracteres = várias estrofes de contexto.
-    # Atenção tem custo O(T²); dobrar block_size quadruplica o custo.
-    block_size: int = 256
+    # 128 tokens ≈ ~500 caracteres = 3-5 versos de contexto.
+    # Reduzido de 256 pra caber em T4 free apos OOM. Atenção tem custo
+    # O(T²); dobrar block_size quadruplica o custo.
+    block_size: int = 128
 
     # --- Dropout ---
     # Zera aleatoriamente uma fração das ativações durante o treino,
@@ -71,10 +72,11 @@ class TrainConfig:
     log_interval: int = 100
 
     # --- Tamanho do batch ---
-    # Reduzido de 64 pra 32 apos OOM em T4 free (15 GB). O gargalo e a
-    # matriz de logits do cross_entropy: (batch * block_size * vocab) =
-    # (32 * 256 * 100k) ~= 800M floats. Com 64 estourava 6+ GB so nisso.
-    batch_size: int = 32
+    # Reduzido de 64 pra 16 apos OOM em T4 free (15 GB). O gargalo e a
+    # matriz de logits do cross_entropy: (batch * block_size * vocab).
+    # Com batch=16 e block_size=128, fica (16 * 128 * 100k) ~= 200M
+    # floats no forward, folgado pra T4.
+    batch_size: int = 16
 
     # --- Warmup nos primeiros passos ---
     warmup_iters: int = 200
