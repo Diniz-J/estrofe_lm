@@ -31,6 +31,7 @@ import lyricsgenius
 # --- Configuracao ---
 
 ARTISTS = [
+    # --- Primeira rodada (baixados em 2026-08-28 tarde) ---
     "Matuê",
     "Brandão",
     "Teto",
@@ -58,6 +59,37 @@ ARTISTS = [
     "JOTAPÊ",
     "Xamã",
     "Orochi",
+
+    # --- Segunda rodada (ecossistema Matue + trap com peso) ---
+    "Cabelinho",
+    "Chris MC",
+    "Sain",
+    "MC Marechal",
+    "Froid",
+
+    # --- Old school do rap BR (adiciona portugues mais tradicional) ---
+    "Racionais MC's",
+    "Sabotage",
+    "Emicida",
+    "Criolo",
+    "Rincon Sapiência",
+    "Rashid",
+    "MV Bill",
+    "Rael",
+    "Kamau",
+
+    # --- Trap moderno com peso lirico ---
+    "Vulgo FK",
+    "Yunk Vino",
+    "Sant",
+    "KayBlack",
+
+    # --- Adicoes ---
+    "Tchelo",
+    "Maru2D",
+    "Ryu the Runner",
+    "Cashley",
+    "Pedro Qualy",
 ]
 
 # Se True, inclui musicas em que o artista so faz feature.
