@@ -653,8 +653,11 @@ com o esperado para o gênero. Três fatores contribuem:
 ## 12. Limitações
 
 - **Constraints de VRAM (T4 free)**: forçaram `batch_size=16` e
-  `block_size=128`. Configuração ideal seria batch 32–64 e block 256+
-  (o originalmente planejado).
+  `block_size=128` no experimento reportado. Configuração original
+  (batch 32, block 256) foi restaurada em iteração posterior via
+  **mixed precision (bfloat16)** — ver comentários no `config.py` e
+  `train.py`. Resultados desta seção referem-se ao treino original em
+  fp32.
 - **Rima fraca**: como discutido em 11.6.
 - **Sem análise quantitativa de diversidade**: métricas como distinct-N
   ou entropia condicional dariam medida objetiva do trade-off entre

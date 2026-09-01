@@ -14,6 +14,7 @@ import os
 import time
 import math
 import pickle
+from contextlib import nullcontext
 
 import numpy as np
 import torch
@@ -26,6 +27,21 @@ train_cfg = TrainConfig()
 # Detecta GPU automaticamente, cai pra CPU se não tiver
 device = train_cfg.device if torch.cuda.is_available() else "cpu"
 print(f"usando device: {device}")
+
+# --- Mixed precision (bfloat16) ---
+# Ativa autocast bf16 se: cfg pede + device eh CUDA + GPU suporta bf16.
+# Se qualquer condicao falhar, cai pra fp32 automaticamente (nullcontext).
+use_bf16 = (
+    train_cfg.use_bf16
+    and device == "cuda"
+    and torch.cuda.is_bf16_supported()
+)
+if use_bf16:
+    autocast_ctx = torch.autocast(device_type="cuda", dtype=torch.bfloat16)
+    print("mixed precision: bfloat16 ativo")
+else:
+    autocast_ctx = nullcontext()
+    print("mixed precision: desativado (fp32)")
 
 
 def get_batch(split, data_dir, block_size, batch_size, device):
@@ -81,7 +97,8 @@ def estimate_loss(model, data_dir, model_cfg, train_cfg, device):
         losses = torch.zeros(train_cfg.eval_iters)
         for k in range(train_cfg.eval_iters):
             x, y = get_batch(split, data_dir, model_cfg.block_size, train_cfg.batch_size, device)
-            _, loss = model(x, y)
+            with autocast_ctx:
+                _, loss = model(x, y)
             losses[k] = loss.item()
         out[split] = losses.mean().item()
     model.train()
@@ -185,7 +202,8 @@ def main():
         # --- o ciclo central: forward -> loss -> backward -> step ---
         x, y = get_batch("train", data_dir, model_cfg.block_size, train_cfg.batch_size, device)
 
-        logits, loss = model(x, y)              # forward: prevê e calcula a loss
+        with autocast_ctx:
+            logits, loss = model(x, y)          # forward: prevê e calcula a loss (bf16 se GPU suportar)
         optimizer.zero_grad(set_to_none=True)
         loss.backward()                          # backward: calcula o gradiente (regra da cadeia)
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)  # evita gradiente explodir

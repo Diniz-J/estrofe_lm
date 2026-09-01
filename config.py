@@ -38,10 +38,11 @@ class ModelConfig:
 
     # --- Tamanho da janela de contexto (context window) ---
     # Com BPE, cada token cobre ~3-5 caracteres médios em português.
-    # 128 tokens ≈ ~500 caracteres = 3-5 versos de contexto.
-    # Reduzido de 256 pra caber em T4 free apos OOM. Atenção tem custo
-    # O(T²); dobrar block_size quadruplica o custo.
-    block_size: int = 128
+    # 256 tokens ≈ ~1000 caracteres = várias estrofes de contexto.
+    # Atenção tem custo O(T²); dobrar block_size quadruplica o custo.
+    # 256 foi possível novamente após adotar mixed precision (bfloat16)
+    # no train.py — corta VRAM pela metade e cabe em T4 free.
+    block_size: int = 256
 
     # --- Dropout ---
     # Zera aleatoriamente uma fração das ativações durante o treino,
@@ -72,11 +73,11 @@ class TrainConfig:
     log_interval: int = 100
 
     # --- Tamanho do batch ---
-    # Reduzido de 64 pra 16 apos OOM em T4 free (15 GB). O gargalo e a
-    # matriz de logits do cross_entropy: (batch * block_size * vocab).
-    # Com batch=16 e block_size=128, fica (16 * 128 * 100k) ~= 200M
-    # floats no forward, folgado pra T4.
-    batch_size: int = 16
+    # Com mixed precision bfloat16 no train.py, batch=32 volta a caber
+    # em T4 free (era 16 antes da otimizacao). Cross_entropy logits em
+    # bf16: (32 * 256 * 100k) ~= 800M floats * 2 bytes = 1.6 GB (era
+    # 6+ GB em fp32 na mesma config).
+    batch_size: int = 32
 
     # --- Warmup nos primeiros passos ---
     warmup_iters: int = 200
@@ -86,6 +87,14 @@ class TrainConfig:
 
     # --- Device ---
     device: str = "cuda"  # detectado automaticamente no train.py
+
+    # --- Mixed precision (bfloat16) ---
+    # Se True e a GPU suportar bf16, o forward e a eval rodam com
+    # torch.autocast(dtype=bfloat16). Reduz VRAM pela metade sem
+    # precisar de GradScaler (bf16 tem o mesmo range de fp32).
+    # Fallback automatico pra fp32 se GPU nao suportar bf16 ou se
+    # device for CPU.
+    use_bf16: bool = True
 
     # --- Encoding BPE ---
     # tiktoken vocab. cl100k_base é o do GPT-4 (~100k tokens), cobre
