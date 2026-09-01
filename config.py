@@ -61,16 +61,20 @@ class TrainConfig:
     min_lr: float = 3e-5  # o cosine schedule desce até aqui
 
     # --- Quantos passos de treino no total ---
-    # Ajustado empiricamente após ver o cotovelo aparecer. Com corpus
-    # maior a saturação chega mais tarde.
-    max_iters: int = 20000
+    # Reduzido de 20000 pra 5000 apos batch/block dobrarem (batch=32,
+    # block=256). Cada iter processa 4x mais tokens agora (8192 vs
+    # 2048), entao 5000 iters equivale ao "orcamento de tokens" da
+    # rodada anterior de 20k iters. Evita overfit excessivo.
+    max_iters: int = 5000
 
     # --- A cada quantos passos avaliar a loss de validação ---
-    eval_interval: int = 500
+    # Reduzido pra 250 (era 500) pra manter granularidade da curva
+    # com o max_iters menor — 20 evals no total.
+    eval_interval: int = 250
     eval_iters: int = 50
 
     # --- A cada quantos passos imprimir a loss do batch atual (sem eval) ---
-    log_interval: int = 100
+    log_interval: int = 50
 
     # --- Tamanho do batch ---
     # Com mixed precision bfloat16 no train.py, batch=32 volta a caber
@@ -80,7 +84,8 @@ class TrainConfig:
     batch_size: int = 32
 
     # --- Warmup nos primeiros passos ---
-    warmup_iters: int = 200
+    # Proporcional ao max_iters (~2% do total).
+    warmup_iters: int = 100
 
     # --- Weight decay ---
     weight_decay: float = 1e-1
@@ -110,4 +115,4 @@ class TrainConfig:
     # o treino salva snapshots leves (so pesos) em pontos didaticos.
     # Cada snapshot pesa ~72 MB (vs 216 MB do full ckpt) e permite rodar
     # generate.py com --ckpt pra ver como o modelo estava em cada estagio.
-    snapshot_iters: tuple = (500, 3000, 8000, 12000, 17000, 20000)
+    snapshot_iters: tuple = (500, 1500, 2500, 4000, 5000)
