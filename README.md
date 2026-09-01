@@ -381,7 +381,45 @@ Cinco regimes identificados:
    (subida monotônica) — configura **platô com refinamento pelo LR
    baixo do cosine schedule**.
 
-### 9.3. Métricas derivadas
+### 9.3. Rodada 2 — mixed precision bfloat16
+
+Após a rodada original em fp32, uma segunda rodada foi executada com
+**mixed precision bfloat16** habilitada. Isso liberou VRAM suficiente
+para restaurar a configuração original mais ambiciosa: `batch_size=32`,
+`block_size=256`. Cada iteração passou a processar 4× mais tokens
+(8.192 vs 2.048), então `max_iters` foi reduzido de 20.000 para 5.000
+— mantendo o mesmo **orçamento total de tokens processados (~41M)**
+que a rodada em fp32, para comparabilidade direta.
+
+Snapshots redefinidos para `(500, 1500, 2500, 4000, 5000)`, cobrindo
+os mesmos estágios didáticos em escala reduzida.
+
+**Resumo comparativo:**
+
+| Métrica | fp32 (20k iters) | bf16 (5k iters) |
+|---|---|---|
+| `batch_size` × `block_size` | 16 × 128 | 32 × 256 |
+| Tokens por iteração | 2.048 | 8.192 |
+| Tokens totais processados | ~41M | ~41M |
+| Val loss final | **3.7425** | 3.8824 |
+| Tempo de treino | 59 min | 98 min |
+| Probabilidade média de acerto | 2.37% | 2.06% |
+
+A rodada bf16 chegou a val loss **~0.14 acima** da rodada fp32, com
+mesmo orçamento de tokens. Duas hipóteses complementares:
+
+- **Menos passos de refinamento no cauda do cosine schedule**: 5.000
+  iters concentram apenas ~100 passos no regime de LR mínimo, contra
+  ~400 na rodada fp32.
+- **Ruído numérico do bf16 no forward** introduz variância pequena mas
+  não-desprezível na direção do gradiente médio, especialmente no
+  cross-entropy sobre logits de 100k tokens.
+
+Nenhum dos dois pontos invalida a rodada — o custo em val loss é modesto
+frente ao ganho em janela de contexto (2× maior) e à liberação do path
+para configurações maiores em trabalhos futuros.
+
+### 9.4. Métricas derivadas
 
 - **Loss inicial**: 11.57, próxima do baseline teórico `ln(100.277) = 11.51`.
 - **Loss final (melhor checkpoint)**: 3.7425.
@@ -530,6 +568,58 @@ E noite se enversegação pra ser
 - `diale` — palavra inexistente, sonoridade portuguesa correta
 - `enversegação` — combinação `envergonhar` + sufixo `-ção`
 
+### 10.3. Rodada 2 (bf16) — três regimes de temperature
+
+Rodada dedicada a comparar a evolução dos snapshots `(500, 1500, 2500,
+4000, 5000)` em três temperatures: **0.5** (conservador), **0.8**
+(neutro), **1.2** (criativo). Mesmo prompt (`"Eu tô"`) para todos.
+
+**T=0.8 — evolução consistente com a rodada fp32:**
+
+- `500`: caos sintático, palavras soltas
+- `1500`: frases curtas coerentes com ad-libs (`Yeah, oh`)
+- `2500`: sintaxe fluida travada em loop semântico (`me diz`, `eu te
+  amo`)
+- `4000`: alterna vozes narrativas, temática ampliada
+- `5000` (`ckpt.pt`): pega vocabulário de rap consistente (`corre`,
+  `mano`, `bala`), voz mais firme
+
+**T=0.5 — colapso progressivo nos snapshots maduros:**
+
+O comportamento neste regime é **contra-intuitivo**: quanto mais treinado
+o modelo, pior a geração em temperature baixa.
+
+- `500`: enrola em muleta (`eu sou o que eu`)
+- `1500`: preso em condicional negativo (`Se você não...`)
+- `2500`: loop de identidade (`T na minha gang, gang, gang, gang` × 15)
+- `4000`: colapso quase total (`Eu to comigo` × 20)
+- `5000`: colapso total (`Aí, fui aí, fui aí`)
+
+Efeito discutido em detalhe em **11.7**.
+
+**T=1.2 — cauda longa e drift para fora do domínio:**
+
+- `500`: caos vocabulário amplo (`vício`, `wow`)
+- `1500`: **memorização literal exposta** — sequência do corpus emergiu
+  espontaneamente
+- `2500`: amostrou caractere cirílico (`е`) do vocabulário
+  `cl100k_base`, causando `UnicodeEncodeError` na exibição do terminal.
+  O token foi emitido corretamente pelo modelo — a distribuição
+  suavizada por temperature alta expôs uma cauda de tokens de outras
+  línguas presentes no vocabulário multilíngue do GPT-4, mas
+  essencialmente inéditos no corpus.
+- `4000`: prosa coerente com temática variada (`filho`, `amiga`,
+  `verdade`)
+- `5000`: balada romântica com boa cadência
+
+**Síntese dos três regimes:**
+
+| Temperature | Patologia dominante |
+|---|---|
+| 0.5 | Loop determinístico (absorção pelo argmax) |
+| 0.8 | Sweet spot — coerência sintática + variação temática |
+| 1.2 | Cauda longa, memorização exposta, drift para fora do domínio |
+
 ## 11. Observações teóricas
 
 ### 11.1. Ausência de overfit clássico
@@ -650,31 +740,96 @@ com o esperado para o gênero. Três fatores contribuem:
   token sem antecipar o fim da linha, o que dificulta produção
   consistente de esquemas de rima estrutural.
 
+### 11.7. Overfit acelerado por corpus pequeno — o regime pré-Chinchilla
+
+O experimento vive num regime muito distante do ideal descrito no
+trabalho de Hoffmann et al. (Chinchilla, 2022), que estabeleceu como
+regra empírica **~20 tokens de treino por parâmetro** para uso ótimo
+de compute em modelos de linguagem.
+
+Números do `estrofe_lm`:
+
+- Parâmetros: 30,4M
+- Tokens de treino: 3,61M
+- **Razão tokens/parâmetro: 0,12** — cerca de **165× abaixo** do ideal
+- Para atingir Chinchilla-optimal seria necessário **~608M tokens de
+  treino** (~50× o corpus atual)
+
+Nesse regime, o modelo tem **capacidade folgada frente ao sinal
+disponível**: existem mais graus de liberdade nos pesos do que
+padrões estatísticos distintos no corpus para preenchê-los. O
+comportamento previsto pela literatura é que o modelo **memorize
+sequências** em vez de aprender a distribuição — e é exatamente isso
+que se observa no experimento.
+
+**Sintomas convergentes:**
+
+- **Colapso em T=0.5 nos snapshots maduros (seção 10.3)**: a
+  distribuição condicional do próximo token fica excessivamente
+  concentrada (baixa entropia), porque o modelo aprendeu correlações
+  muito específicas do corpus. Em temperature baixa, o argmax
+  determinístico entra em atratores dos quais não escapa.
+- **Memorização de identidades e trechos literais (seções 11.4 e 10.3)**:
+  nomes de artistas e frases inteiras do corpus emergem espontaneamente
+  na geração — o modelo tem "espaço" para gravar essas assinaturas.
+- **Overfit elegante em vez de subida da val loss**: como o corpus tem
+  estrutura repetitiva natural (refrões, ad-libs, esquemas rítmicos), a
+  memorização "cabe" na distribuição real, então val loss não sobe —
+  apenas satura. Em corpus com distribuição menos previsível, o mesmo
+  regime pré-Chinchilla produziria subida clara da val loss.
+
+**Por que isso vale documentar aqui:**
+
+O `estrofe_lm` foi projetado como estudo — não como sistema de produção
+— então operar em regime pré-Chinchilla é aceitável e informativo. A
+questão relevante é reconhecer que **grande parte do que se observa
+nos resultados é consequência direta dessa escolha de escala**, não do
+tokenizador, da arquitetura ou dos hiperparâmetros de otimização.
+
+Caminhos que aproximariam o experimento do regime saudável:
+
+- **Aumentar o corpus** (natural, mas caro em coleta): 50 → 500 artistas,
+  ou incluir corpus mais diversos (poesia, prosa, letras de outros
+  gêneros). Impacto direto na razão tokens/parâmetro.
+- **Reduzir o modelo**: metade das camadas (`n_layer=3`) e `n_embd=192`
+  levaria os parâmetros de ~30M para ~10M, elevando a razão para ~0,36
+  — ainda longe do ideal, mas 3× melhor.
+- **Regularização mais agressiva**: `dropout=0.2–0.3` e `weight_decay`
+  maior mitigam memorização mas não corrigem a causa raiz.
+- **Data augmentation textual**: menos comum em NLP, mas técnicas como
+  back-translation ou paraphrasing sintética podem inflar efetivamente
+  o corpus.
+
+O caminho tomado neste experimento foi **assumir o regime e observar
+os sintomas com clareza** — a maioria das observações teóricas
+documentadas nas seções 11.1–11.6 são manifestações previsíveis do
+pré-Chinchilla operando sobre corpus estilisticamente repetitivo. O
+projeto sucessor no roadmap pessoal do autor cobrirá outro paradigma
+(RAG), deixando a exploração de treino em escala próxima ao Chinchilla
+como trabalho futuro específico.
+
 ## 12. Limitações
 
-- **Constraints de VRAM (T4 free)**: forçaram `batch_size=16` e
-  `block_size=128` no experimento reportado. Configuração original
-  (batch 32, block 256) foi restaurada em iteração posterior via
-  **mixed precision (bfloat16)** — ver comentários no `config.py` e
-  `train.py`. Resultados desta seção referem-se ao treino original em
-  fp32.
+- **Regime pré-Chinchilla**: razão tokens/parâmetro ≈ 0,12 (165× abaixo
+  do ideal). Explica a maioria dos sintomas observados (loops,
+  memorização, colapso em T baixa) — discutido em detalhe em 11.7.
 - **Rima fraca**: como discutido em 11.6.
 - **Sem análise quantitativa de diversidade**: métricas como distinct-N
   ou entropia condicional dariam medida objetiva do trade-off entre
   coerência e criatividade.
-- **Ausência de mixed precision (bf16)**: seria simples ganho de VRAM
-  e velocidade que não foi implementado.
 - **Ausência de KV-cache**: inferência recomputa toda a janela a cada
   token — O(T²) em vez de O(T) amortizado.
-- **`ckpt_20000.pt` não salvo**: o loop de treino é `range(0, 20000)`,
-  portanto o passo 20.000 nunca é atingido. Bug menor, sem impacto no
-  `ckpt.pt` final. Correção trivial para próximas rodadas.
+- **Último snapshot nunca salvo**: o loop de treino é `range(0,
+  max_iters)`, portanto o passo `max_iters` nunca é atingido — vale
+  tanto para `ckpt_20000.pt` da rodada fp32 quanto para `ckpt_5000.pt`
+  da rodada bf16. Bug menor, sem impacto no `ckpt.pt` final. Correção
+  trivial para próximas rodadas.
 
 ## 13. Trabalhos futuros
 
-1. **Implementação de mixed precision (bf16 ou fp16)** — reduziria VRAM
-   pela metade, permitindo voltar a `batch_size=32/64` e
-   `block_size=256+` em T4.
+1. **Corpus significativamente maior** — caminho principal para sair
+   do regime pré-Chinchilla e observar a curva de val loss numa faixa
+   saudável de razão tokens/parâmetro.
 2. **KV-cache na inferência** — reduz custo assintótico da geração.
 3. **Adaptive eval schedule** — evals mais raras no início do treino
    (curva obviamente descendente) e mais densas próximo ao cotovelo,

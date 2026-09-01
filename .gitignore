@@ -19,6 +19,7 @@ dataset/raw/
 # Checkpoints (nao versionar pesos)
 checkpoints/*
 !checkpoints/.gitkeep
+checkpoints_*/
 
 # IDE
 .vscode/
